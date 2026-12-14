@@ -1,127 +1,86 @@
 # ZIA — Recent Provider Changes
 
-*Auto-generated from `terraform-provider-zia/CHANGELOG.md` — last updated 2026-07-30.*
+*Auto-generated from `terraform-provider-zia/CHANGELOG.md` — last updated 2026-12-14.*
 
 Curated subset of recent provider releases that affect HCL users. Internal SDK bumps, library upgrades, and pure refactors are filtered out. Always cross-reference the full upstream changelog at <https://github.com/zscaler/terraform-provider-zia/blob/master/CHANGELOG.md>.
 
-## v4.8.1 — July, 30 2026
+## v4.8.20 — November 23, 2026
 
-### NEW - RESOURCES AND DATA SOURCES
+### Bug Fixes
 
-- [PR #592](https://github.com/zscaler/terraform-provider-zia/pull/592) - Added the resource and data source `zia_ueba_alert_definitions` - Creates and retrieves alert definitions. [Configuring an Alert Rule](https://help.zscaler.com/zia/configuring-alert-rule)
+- [PR #624](https://github.com/zscaler/terraform-provider-zia/pull/624) - Refreshing many `zia_user_management` resources no longer fails with `429` `Rate Limit (1/SECOND) exceeded` or `context deadline exceeded`. Each refresh of a `zia_user_management` resource, each lookup of the `zia_user_management` data source and each import of `zia_user_management` by name sent its own request to ZIA's user list, which ZIA limits to 10 requests per minute and 40 per hour, so a configuration with 334 users could not be refreshed within the limit. After the first few lookups, the provider now reads the user list once and uses it for all of these lookups during a plan or apply, plus one request for every 10,000 users in the tenant. On a tenant with 249 users, refreshing all 249 users sent 1 request instead of 249, and 737 data source lookups sent 4 requests instead of 737. Configurations with only a few users still send one request per lookup, and the `zia_user_management` data source sends its own request when `search` is set, as before. Creating, updating or deleting a user reads the list again for later lookups.
 
-### Enhancements
+## v4.8.19 — November 19, 2026
 
-- [PR #592](https://github.com/zscaler/terraform-provider-zia/pull/592) - Removed an internal request-serialization layer that caused the resources `zia_url_categories`, `zia_auth_settings_urls`, and `zia_security_policy_settings` to be created and updated one at a time across an entire configuration. Deployments that create or update large numbers of URL categories now run concurrently and complete significantly faster.
+### Bug Fixes
 
-### Deprecations
+- [PR #622](https://github.com/zscaler/terraform-provider-zia/pull/622) - The `zia_firewall_filtering_network_service_groups` data source, and import of `zia_firewall_filtering_network_service_groups` by name, no longer fail with `INVALID_INPUT_ARGUMENT` `Invalid Page Size 1,000`. ZIA now rejects a page size above the tenant's service group limit (127 by default), and the lookups requested 1,000 groups per page. The `zia_firewall_filtering_network_service` data source, and import of `zia_firewall_filtering_network_service` by name, now find network services beyond the first 127 returned by the API. Both lookups now read the whole list, 127 items per page.
+- [PR #622](https://github.com/zscaler/terraform-provider-zia/pull/622) - Creating, updating or deleting many objects of the same type no longer stalls for up to an hour. Requests now follow the rate limits that ZIA documents for each method and resource (for most resources, 1 create, update or delete per second and 400 per hour). Before, several requests to the same resource were sent at once, ZIA rejected most of them, and the rejected requests counted toward the hourly limit. Creating 127 network service groups stopped after 76 groups and waited 53 minutes; it now completes in under 3 minutes. Resources with lower documented limits, such as `zia_endpoint_dlp_rules`, now wait between requests instead of being rejected by ZIA.
 
-- [PR #592](https://github.com/zscaler/terraform-provider-zia/pull/592) - Deprecated the `parallelism` provider attribute. The attribute has no effect and will be removed in a future major release; remove it from the provider block. Rate limiting requires no configuration: when a limit is exceeded, the API returns the interval to wait and the provider retries the request automatically.
+## v4.8.18 — November 6, 2026
+
+### Bug Fixes
+
+- [PR #621](https://github.com/zscaler/terraform-provider-zia/pull/621) - Destroying a resource no longer fails with `404 RESOURCE_NOT_FOUND` for an object that was deleted. When several objects were deleted at the same time, especially with configuration activation enabled, ZIA could delete an object but report a conflict; the provider tried the deletion again, which failed because the object no longer existed, and the destroy stopped. Such a deletion is now reported as successful. A delete of an object that never existed is still reported as an error. Applies to all resources. Fixes [issue #619](https://github.com/zscaler/terraform-provider-zia/issues/619).
+
+## v4.8.17 — October 30, 2026
+
+### Bug Fixes
+
+- [PR #620](https://github.com/zscaler/terraform-provider-zia/pull/620) - `zia_url_categories`: adding or removing some of the `urls` no longer removes other entries of the category. Removing one URL from a category that also had `db_categorized_urls` or `ip_ranges` removed those entries as well, so the category in ZIA no longer matched the configuration and the next plan reported drift. Updates that change `urls` together with `db_categorized_urls` or `ip_ranges`, and updates of categories that use `keywords_retaining_parent_category`, `ip_ranges_retaining_parent_category`, `regex_patterns` or `regex_patterns_retaining_parent_category`, now update the category as a whole. Fixes [issue #615](https://github.com/zscaler/terraform-provider-zia/issues/615).
+
+## v4.8.16 — October 29, 2026
+
+### Bug Fixes
+
+- [PR #618](https://github.com/zscaler/terraform-provider-zia/pull/618) - `zia_firewall_filtering_network_service`: the data source no longer fails with `INVALID_INPUT_ARGUMENT` `Invalid Page Size` when looking up a network service by `name`, `protocol` or `locale` on clouds that reject a page size for network services. The lookup now retrieves all network services in a single request. Importing a `zia_firewall_filtering_network_service` resource by name is fixed the same way. Fixes [issue #617](https://github.com/zscaler/terraform-provider-zia/issues/617).
+- [PR #618](https://github.com/zscaler/terraform-provider-zia/pull/618) - `zia_url_categories`: removing every entry from `urls` no longer fails with `INVALID_INPUT_ARGUMENT` `At least 1 URL or keyword or IP range should be entered` when the category has other entries, such as `db_categorized_urls`. Replacing all `urls` with different ones failed the same way and is also fixed. In both cases the category is now updated as a whole, as in the ZIA Admin Portal. Removing the `urls` argument from the configuration was not detected as a change, so the URLs remained in ZIA without any reported drift. It is now planned as removing every URL. Adding, removing or reordering some of the `urls` is unchanged.
+
+## v4.8.15 — October 26, 2026
+
+### Bug Fixes
+
+- Rule resources: the state written when a rule is created or updated now records the configured `order` and `rank`. Previously, during large deployments, rules were recorded at the interim position they held while the ordering of the remaining rules was still in progress, so the state file disagreed with both the configuration and the service even though `terraform plan` reported no changes (the plan compared against a refreshed view that was never written back). A plan now reports an `order` difference only when the rule order in the service actually differs from the configuration. Newly created `zia_traffic_capture_rules` are now ordered together with other traffic capture rules instead of with firewall filtering rules.
+
+## v4.8.14 — October 21, 2026
+
+### Bug Fixes
+
+- [PR #614](https://github.com/zscaler/terraform-provider-zia/pull/614) - Rule resources: deleting a rule and renumbering the remaining rules in the same apply no longer fails with `INVALID_INPUT_ARGUMENT` `Rule is not allowed at order N`, so deleting the rule with `-target` first is no longer needed. Rules whose only change is `order` are no longer rewritten, and a write rejected because the rule list changed during the apply, including rules deleted outside Terraform, is retried. Applies to `zia_bandwidth_control_rule`, `zia_casb_dlp_rules`, `zia_casb_malware_rules`, `zia_cloud_app_control_rule`, `zia_dlp_web_rules`, `zia_endpoint_dlp_rules`, `zia_endpoint_dlp_sub_rules`, `zia_file_type_control_rules`, `zia_firewall_dns_rule`, `zia_firewall_filtering_rule`, `zia_firewall_ips_rule`, `zia_forwarding_control_rule`, `zia_nat_control_rules`, `zia_outbound_email_dlp`, `zia_sandbox_rules`, `zia_ssl_inspection_rules`, `zia_traffic_capture_rules` and `zia_url_filtering_rules`.
 
 ### Documentation
 
-- [PR #592](https://github.com/zscaler/terraform-provider-zia/pull/592) - Removed all guidance recommending that Terraform's `-parallelism` flag be lowered for bulk operations. The flag applies to an entire run and cannot be scoped to individual resource types, and lowering it severely slows deployments of rule-based resources, where rule placement is reconciled for each batch of concurrently created rules.
-- [PR #592](https://github.com/zscaler/terraform-provider-zia/pull/592) - Corrected the documented default for the `max_retries` provider attribute, which is `100` and was previously documented as `5`.
+- [PR #614](https://github.com/zscaler/terraform-provider-zia/pull/614) - Updated the rule resource pages, the "Deleting a rule" section of the [Best Practices](https://registry.terraform.io/providers/zscaler/zia/latest/docs/guides/best-practices) guide and the troubleshooting guide: a rule can be deleted and the remaining rules renumbered in one apply.
 
-## v4.8.0 — July, 20 2026
-
-### NEW - RESOURCES AND DATA SOURCES
-
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the resource and data source `zia_dlp_global_options` - Retrieves and updates the existing DLP Advanced Settings.
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the resource and data source `zia_dns_application_groups` - Creates and retrieves DNS application groups.
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the resource and data source `zia_endpoint_dlp_custom_apps` - Creates and retrieves custom Endpoint DLP applications.
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the resource and data source `zia_endpoint_dlp_rules` - Creates and retrieves Endpoint DLP policy rules.
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the resource and data source `zia_outbound_email_dlp` - Creates and retrieves Outbound Email DLP policy rules.
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the resource `zia_endpoint_dlp_application_group` - Creates and manages Endpoint DLP application groups.
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the resource `zia_endpoint_dlp_resource` - Creates and manages Endpoint DLP resources.
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the resource `zia_endpoint_dlp_resource_group` - Creates and manages Endpoint DLP resource groups (tags).
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the resource `zia_endpoint_dlp_sub_rules` - Creates and manages exception (sub) rules under an Endpoint DLP policy rule.
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the data source `zia_endpoint_dlp_application` - Retrieves an Endpoint DLP application by name or ID.
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the data source `zia_dlp_endpoint_resource_channels` - Retrieves DLP resources configured for a specific channel.
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the data source `zia_dlp_endpoint_resource_group_tag` - Retrieves DLP endpoint resource tags defined for a channel.
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the data source `zia_eun_template_product` - Retrieves browser-based and Zscaler Client Connector notification templates by policy type.
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - Added the data source `zia_eun_user_confirmation_template_product` - Retrieves user confirmation notification templates by policy type.
-
-### Enhancements
-
-- [PR #587](https://github.com/zscaler/terraform-provider-zia/pull/587) - The resources `zia_ssl_inspection_rules`, `zia_firewall_filtering_rule`, `zia_firewall_dns_rule` now support the following attributes to configure policy rule conditions based on endpoint applications, endpoint application tags, and endpoint application threat levels:
-
-## v4.7.26 — June, 26 2026
-
-### Enhancements
-
-- [PR #583](https://github.com/zscaler/terraform-provider-zia/pull/583) - Added new Resource and Data sources for HTTP Header Control
-- [PR #583](https://github.com/zscaler/terraform-provider-zia/pull/583) - The `zia_url_categories` resource now automatically detaches a custom URL category from any rules that reference it before deleting the category. This removes the need to manually remove the category from rules first and avoids the API error returned when deleting a category that is still in use.
-
-## v4.7.25 — June, 23 2026
-
-### Enhancements
-
-- [PR #582](https://github.com/zscaler/terraform-provider-zia/pull/582) Added new datasource `zia_adaptive_access_profile`.
+## v4.8.13 — October 15, 2026
 
 ### Bug Fixes
 
-- [PR #582](https://github.com/zscaler/terraform-provider-zia/pull/582) - Fixed a crash in the `zia_user_management` data source when reading a user that belongs to one or more groups.
-
-## v4.7.24 — June, 1 2026
-
-### Bug Fixes
-
-- [PR #579](https://github.com/zscaler/terraform-provider-zia/pull/579) - Fixed the `zia_user_management` resource to read the user's `name` and `email` from the user list instead of the single-user lookup. On tenants migrated to Zidentity the single-user lookup returned these fields in an encoded form, which produced a perpetual in-place update on every `terraform plan`.
-- [PR #579](https://github.com/zscaler/terraform-provider-zia/pull/579) - Fixed a crash in the `zia_user_management` resource when reading a user that belongs to one or more groups.
-
-## v4.7.23 — May, 28 2026
-
-### Bug Fixes
-
-- [PR #578](https://github.com/zscaler/terraform-provider-zia/pull/578) - Fixed a regression in the `zia_url_categories` resource where `terraform plan` could fail immediately after `terraform import` (or any time the API returned the `urls` list in a different order than the one declared in HCL) on v4.7.22. Imports of large existing custom URL categories now plan cleanly, and re-ordering URLs in the configuration continues to produce no diff. Follow-up to [issue #575](https://github.com/zscaler/terraform-provider-zia/issues/575).
-- [PR #578](https://github.com/zscaler/terraform-provider-zia/pull/578) - Removed `MaxItems` from attribute `tenancy_profile_ids` and `cloud_app_instances` in the resource `zia_cloud_app_control_rule` to allow API own limit delegation. To find the exact number of tenant profiles or cloud app instances allowed per rule, please consult the [API documentation](https://automate.zscaler.com/docs/api-reference-and-guides/api-reference/zia/cloud-app-control-policy/web-application-rule-resource-add-rule)
-
-## v4.7.22 — May, 27 2026
-
-### Enhancements
-
-- [PR #576](https://github.com/zscaler/terraform-provider-zia/pull/576) - Added a `search` argument to the `zia_cloud_app_control_rule_actions` data source for client-side [JMESPath](https://jmespath.org/) filtering of the available action list. The expression operates on the action strings (for example, `"[?starts_with(@, 'ALLOW_')]"`) and is applied before the ISOLATE split and the `action_prefixes` filter, so every output attribute reflects the narrowed set.
-- [PR #576](https://github.com/zscaler/terraform-provider-zia/pull/576) - Added New Datasource `zia_supported_browser_version` to retrieve a list of all supported browsers and their versions
-- [PR #576](https://github.com/zscaler/terraform-provider-zia/pull/576) - Added support for Smart Isolation configuration in the resource `zia_browser_control_policy`
-
-### Bug Fixes
-
-- [PR #576](https://github.com/zscaler/terraform-provider-zia/pull/576) - Significantly reduced refresh, plan, and apply time on `zia_url_categories` resources holding large numbers of URLs. In our reproducer with a single custom category containing 20,000 URLs, fresh-create dropped from several minutes to around 35 seconds and refresh dropped from many minutes to around 20 seconds. Re-ordering URLs in the configuration (or the API returning them in a different order) no longer produces a diff. Addresses [issue #575](https://github.com/zscaler/terraform-provider-zia/issues/575).
+- [PR #613](https://github.com/zscaler/terraform-provider-zia/pull/613) - Fixed deleting objects that are first detached from the rules that reference them (for example `zia_url_categories`, which is detached from URL filtering, SSL inspection, Sandbox, File Type Control, Bandwidth Classes, Firewall DNS, Firewall IPS, FTP control and DLP web rules) failing on tenants without a subscription to one of those rule types. When reading a rule type returns `403` (missing subscription such as `NOT_SUBSCRIBED`, or no access for the admin role), that rule type is now skipped, since nothing in it can reference the object. Other errors still fail the delete.
+- [PR #613](https://github.com/zscaler/terraform-provider-zia/pull/613) - `zia_http_header_profile`: `user_agent` in `http_header_profile_criteria` accepted only the predefined browser values (`OPERA`, `FIREFOX`, ...), so a custom user agent string could not be set. It now accepts any string, for use with `user_agent_bitmap = "OTHER"`.
 
 ### Documentation
 
-- [PR #576](https://github.com/zscaler/terraform-provider-zia/pull/576) - Expanded the JMESPath examples in the `zia_cloud_applications` data source documentation with category matches, friendly-name substring search, AND/OR composition, projection, and exact-name lookups.
-- [PR #576](https://github.com/zscaler/terraform-provider-zia/pull/576) - Added a new "Dynamically Resolving `applications` and `actions`" section to the `zia_cloud_app_control_rule` resource documentation, showing how to pull both the application list and the action list from their data sources (with and without JMESPath) so rules self-update as Zscaler adjusts its cloud-application catalog.
-- [PR #576](https://github.com/zscaler/terraform-provider-zia/pull/576) - Added dynamic `cloud_applications` / `applications` resolution examples to the `zia_dlp_web_rules`, `zia_ssl_inspection_rules`, `zia_firewall_dns_rule`, and `zia_file_type_control_rules` resource documentation.
+- [PR #613](https://github.com/zscaler/terraform-provider-zia/pull/613) - `zia_http_header_profile`: Added the missing arguments and attributes to the data source documentation, clarified that `user_agent` is the custom user agent string used with `user_agent_bitmap = "OTHER"`, and added a custom user agent example to the resource documentation.
 
-## v4.7.21 — May, 12 2026
+## v4.8.12 — October 8, 2026
 
-### Enhancements
+### Bug Fixes
 
-- [PR #569](https://github.com/zscaler/terraform-provider-zia/pull/569) - Enhanced the `zia_firewall_filtering_rule` data source to return a list of rules via the new `rules` block when no single-rule lookup is supplied, so multiple rules can be iterated with `for_each`. Added optional filter arguments (`rule_name`, `rule_label`, `rule_action`, `department`, `device_group`, `nw_application`, and others) and a `search` argument for client-side [JMESPath](https://jmespath.org/) filtering. Single-rule lookup still works — use `rule_id` for the numeric lookup (previously `id`) or `name` for the name lookup. Addresses [issue #568](https://github.com/zscaler/terraform-provider-zia/issues/568).
+- [PR #611](https://github.com/zscaler/terraform-provider-zia/pull/611) - `zia_dlp_web_rules`, `zia_endpoint_dlp_rules`, `zia_endpoint_dlp_sub_rules`, `zia_outbound_email_dlp`: Updates rejected by the API (for example `500 UNEXPECTED_ERROR` for an invalid `cloud_applications` value) now fail immediately with the API error. Previously every error was retried every 5 seconds until the update timeout, so an apply could run for 20 minutes or more and end with `context deadline exceeded` instead of the actual error. Updates now retry the same errors as creates.
 
-### New Resources
+## v4.8.11 — October 8, 2026
 
-- [PR #569](https://github.com/zscaler/terraform-provider-zia/pull/569) - Added new resource `zia_ips_signature_rules` to create and manage custom IPS signature rules. `rule_text` is validated by the Zscaler validation endpoint on every create and update, and any syntax error is surfaced before state is committed.
+### Bug Fixes
 
-### New Data Sources
+- [PR #610](https://github.com/zscaler/terraform-provider-zia/pull/610) - `zia_dlp_web_rules`: Fixed `file_type_categories` drift on rules configured with `file_types`. The API returns the file type category derived from the configured file types, which the provider previously planned to remove on every run. `file_type_categories` is now computed when not configured, only the attribute set in the configuration is sent to the API, and setting both `file_types` and `file_type_categories` is rejected at plan time.
+- [PR #610](https://github.com/zscaler/terraform-provider-zia/pull/610) - `zia_dlp_web_rules`: Fixed applies never finishing when the API stores a different rank for DLP rules than the one configured (observed with Admin Ranking disabled: rank `7` configured, rank `0` stored). Rule placement now uses the rank stored by the API, so DLP rules reach their declared order.
+- [PR #610](https://github.com/zscaler/terraform-provider-zia/pull/610) - `zia_firewall_dns_rule`: Fixed rules with a redirect IP (for example `action = "REDIR_REQ"`) failing to be placed in their declared order with `Redirect IP address must be provided.`, and showing `redirect_ip` drift on every plan. After a rule has been updated, the API stops returning its redirect IP while still requiring it on updates; the provider now uses the configured `redirect_ip` in both cases.
+- [PR #610](https://github.com/zscaler/terraform-provider-zia/pull/610) - `zia_url_filtering_rules`: `url_categories` is now required and must contain at least one value (use `["ANY"]` for all categories). The API rejects URL filtering rules without URL categories, so the error is now reported at plan time instead of during apply.
+- [PR #610](https://github.com/zscaler/terraform-provider-zia/pull/610) - Fixed runs failing with `403 Resource Access Blocked` once the ZIA API session ends part-way through a long apply (API Session Timeout, 5 to 20 minutes). The provider now obtains a new session and retries the request automatically. Other `403` errors, such as missing permissions, still fail immediately.
+- [PR #610](https://github.com/zscaler/terraform-provider-zia/pull/610) - Fixed a provider crash when updating rule-based resources (`zia_firewall_filtering_rule`, `zia_firewall_dns_rule`, `zia_firewall_ips_rule`, `zia_url_filtering_rules`, `zia_ssl_inspection_rules`, `zia_file_type_control_rules`, `zia_sandbox_rules`, `zia_forwarding_control_rule`, `zia_traffic_capture_rules`, `zia_cloud_app_control_rule`) if the list of existing rules could not be retrieved. The API error is now reported instead.
 
-- [PR #569](https://github.com/zscaler/terraform-provider-zia/pull/569) - Added new data source `zia_ips_signature_rules` to look up a custom IPS signature rule by `id` or `name`.
+### Documentation
 
-## v4.7.20 — May, 7 2026
-
-### Enhancements
-
-- [PR #567](https://github.com/zscaler/terraform-provider-zia/pull/567) - Significantly reduced apply time and API call volume when creating, updating, or reordering large numbers of rules across all rule-based resources: `zia_ssl_inspection_rules`, `zia_url_filtering_rules`, `zia_firewall_filtering_rule`, `zia_firewall_dns_rules`, `zia_firewall_ips_rules`, `zia_cloud_app_control_rules`, `zia_dlp_web_rules`, `zia_forwarding_control_rule`, `zia_nat_control_rules`, `zia_sandbox_rules`, `zia_bandwidth_control_rules`, `zia_traffic_capture_rules`, `zia_file_type_control_rules`, `zia_casb_dlp_rules`, `zia_casb_malware_rules`. Also resolved the `INVALID_INPUT_ARGUMENT: Rule is not allowed at order N` errors that could occur when bulk-creating rules in parallel ([SUP-3988](https://help.zscaler.com/)). Bumped the underlying Zscaler Go SDK to v3.8.33 for related rate-limit and cache-invalidation fixes.
-
-## v4.7.19 — May, 1 2026
-
-### Enhancements
-
-- [PR #564](https://github.com/zscaler/terraform-provider-zia/pull/564) - Added support for looking up users by `email` in the `zia_user_management` data source. The lookup matches the `email` field exactly and case-insensitively against the API result set.
-- [PR #564](https://github.com/zscaler/terraform-provider-zia/pull/564) - Fixed `search` (JMESPath) interaction with `name`/`email` lookups in `zia_user_management`. When `search` is set, the provider now bypasses the API-side `name=<lookup>` query parameter so the JMESPath expression is applied against the full user population, rather than a slice already narrowed by the lookup value. Improved the "user not found" error message to surface the active `search` expression and the resulting candidate-pool size when a JMESPath filter is in effect, making misconfigured expressions (e.g. referencing `department.email` instead of `department.name`) easier to diagnose.
-
-### Important Note - New Feature
-
-- [API Session Timeout](https://help.zscaler.com/zia/release-upgrade-summary-2026#:~:text=Feature%20Available-,API%20Session%20Timeout,-When%20configuring%20advanced) - A new field, `api_session_timeout`, is available for the AdvancedSettings model in the /advancedSettings APIs. This configuration allows you to specify how long API-initiated sessions can be inactive before they are forced to reauthenticate. The timeout duration can range from 5 to 20 minutes. The attribute `api_session_timeout` is available via the resource `zia_advanced_settings`
+- [PR #610](https://github.com/zscaler/terraform-provider-zia/pull/610) - Added an "API Errors During Plan or Apply" section to the troubleshooting guide covering `403 Resource Access Blocked` (API client role or an ended API session), intermittent `401` errors with an empty code and message, activation hangs caused by `ZIA_ACTIVATION`, requests that stall until the operation timeout, and `Rule is not allowed at order N` after deleting a rule.
+- [PR #610](https://github.com/zscaler/terraform-provider-zia/pull/610) - Added a recommendation to the provider documentation and the `zia_advanced_settings` resource to set the ZIA API Session Timeout to its maximum of 20 minutes before using the provider, since ZIA activates pending changes whenever an API session ends.
